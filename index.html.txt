@@ -1,0 +1,1818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Solar System Simulator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Import Map for Three.js ES Modules -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --bg-glass: rgba(12, 16, 28, 0.72);
+      --bg-glass-hover: rgba(24, 32, 54, 0.85);
+      --border-glass: rgba(255, 255, 255, 0.12);
+      --border-accent: rgba(96, 165, 250, 0.45);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #02040a;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text-primary);
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Top Header & Quick-Select Bar */
+    .top-hud {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      z-index: 10;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .brand-badge {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 16px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-glass);
+      border-radius: 14px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #fde047, #f97316);
+      box-shadow: 0 0 12px #f97316;
+    }
+
+    .brand-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+
+    .brand-sub {
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+      display: block;
+      margin-top: 1px;
+    }
+
+    /* Quick Planet Selector Pills */
+    .planet-nav {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border-glass);
+      border-radius: 999px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+      overflow-x: auto;
+      max-width: 100%;
+      scrollbar-width: none;
+    }
+
+    .planet-nav::-webkit-scrollbar {
+      display: none;
+    }
+
+    .planet-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.2s ease;
+    }
+
+    .planet-pill:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .planet-pill.active {
+      color: #fff;
+      background: rgba(56, 189, 248, 0.22);
+      border-color: var(--border-accent);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.2);
+    }
+
+    .pill-swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    /* Hover Tooltip */
+    #hover-tooltip {
+      position: fixed;
+      z-index: 15;
+      pointer-events: none;
+      padding: 6px 11px;
+      background: rgba(10, 15, 28, 0.88);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: var(--text-primary);
+      white-space: nowrap;
+      opacity: 0;
+      transform: translate(-50%, -140%);
+      transition: opacity 0.15s ease;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    }
+
+    #hover-tooltip.visible {
+      opacity: 1;
+    }
+
+    /* Click-to-Inspect Info Card */
+    #info-card {
+      position: fixed;
+      top: 86px;
+      right: 16px;
+      width: 320px;
+      max-width: calc(100vw - 32px);
+      z-index: 20;
+      background: rgba(10, 14, 26, 0.82);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-glass);
+      border-radius: 18px;
+      padding: 20px;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+      opacity: 0;
+      transform: translateX(24px) scale(0.98);
+      pointer-events: none;
+      transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    #info-card.open {
+      opacity: 1;
+      transform: translateX(0) scale(1);
+      pointer-events: auto;
+    }
+
+    .info-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .info-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .info-color-orb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      box-shadow: 0 0 14px currentColor;
+    }
+
+    #info-name {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      line-height: 1.1;
+    }
+
+    #info-type {
+      display: inline-block;
+      margin-top: 4px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+    }
+
+    .close-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      flex-shrink: 0;
+    }
+
+    .close-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+
+    .info-stats {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 12px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 10px;
+      font-size: 0.82rem;
+    }
+
+    .stat-label {
+      color: var(--text-secondary);
+      font-weight: 400;
+    }
+
+    .stat-value {
+      color: var(--text-primary);
+      font-weight: 600;
+      text-align: right;
+    }
+
+    #info-desc {
+      font-size: 0.84rem;
+      line-height: 1.55;
+      color: #cbd5e1;
+      margin-bottom: 16px;
+    }
+
+    .info-actions {
+      display: flex;
+      gap: 8px;
+    }
+
+    .action-btn {
+      flex: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-accent);
+      background: rgba(56, 189, 248, 0.16);
+      color: #e0f2fe;
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .action-btn:hover {
+      background: rgba(56, 189, 248, 0.28);
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.25);
+    }
+
+    .action-btn.tracking {
+      background: rgba(34, 197, 94, 0.2);
+      border-color: rgba(34, 197, 94, 0.5);
+      color: #dcfce7;
+    }
+
+    /* Bottom Control Bar */
+    .bottom-hud {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 15;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 18px;
+      background: var(--bg-glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border-glass);
+      border-radius: 18px;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+      max-width: calc(100vw - 24px);
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .hud-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 14px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .hud-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+
+    .hud-btn.primary {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--border-accent);
+      color: #e0f2fe;
+    }
+
+    .hud-btn.primary:hover {
+      background: rgba(56, 189, 248, 0.32);
+    }
+
+    .hud-btn.active-toggle {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.4);
+      color: #bae6fd;
+    }
+
+    .hud-divider {
+      width: 1px;
+      height: 24px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .speed-control {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    .speed-value {
+      min-width: 38px;
+      text-align: right;
+      font-weight: 600;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 120px;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #fff;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #fff;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+      cursor: pointer;
+    }
+
+    .controls-hint {
+      position: fixed;
+      bottom: 84px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      font-size: 0.72rem;
+      color: rgba(148, 163, 184, 0.72);
+      background: rgba(2, 4, 10, 0.45);
+      padding: 4px 12px;
+      border-radius: 999px;
+      pointer-events: none;
+      white-space: nowrap;
+      transition: opacity 0.4s ease;
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 768px) {
+      .top-hud {
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        gap: 8px;
+      }
+
+      .brand-badge {
+        padding: 8px 12px;
+      }
+
+      .brand-sub {
+        display: none;
+      }
+
+      #info-card {
+        top: auto;
+        bottom: 96px;
+        right: 12px;
+        left: 12px;
+        width: auto;
+        max-width: none;
+        padding: 16px;
+        transform: translateY(20px) scale(0.98);
+      }
+
+      #info-card.open {
+        transform: translateY(0) scale(1);
+      }
+
+      .bottom-hud {
+        bottom: 12px;
+        padding: 8px 12px;
+        gap: 8px;
+      }
+
+      .hud-divider {
+        display: none;
+      }
+
+      input[type="range"] {
+        width: 90px;
+      }
+
+      .controls-hint {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D WebGL Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Top HUD: Title & Quick-Select Planet Bar -->
+  <header class="top-hud">
+    <div class="brand-badge">
+      <div class="brand-dot"></div>
+      <div>
+        <div class="brand-title">Solar System 3D</div>
+        <span class="brand-sub">Interactive Orbital Simulator</span>
+      </div>
+    </div>
+
+    <nav class="planet-nav" id="planet-nav" aria-label="Quick select celestial bodies">
+      <!-- Populated dynamically via JS -->
+    </nav>
+  </header>
+
+  <!-- Hover Tooltip -->
+  <div id="hover-tooltip"></div>
+
+  <!-- Click-to-Inspect Info Card -->
+  <aside id="info-card" aria-live="polite">
+    <div class="info-header">
+      <div class="info-title-group">
+        <div class="info-color-orb" id="info-orb"></div>
+        <div>
+          <h2 id="info-name">Earth</h2>
+          <span id="info-type">Terrestrial Planet</span>
+        </div>
+      </div>
+      <button class="close-btn" id="close-info-btn" title="Close info card" aria-label="Close">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+
+    <div class="info-stats">
+      <div class="stat-row">
+        <span class="stat-label">Diameter</span>
+        <span class="stat-value" id="info-diameter">—</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Orbital Period</span>
+        <span class="stat-value" id="info-period">—</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Distance from Sun</span>
+        <span class="stat-value" id="info-distance">—</span>
+      </div>
+    </div>
+
+    <p id="info-desc"></p>
+
+    <div class="info-actions">
+      <button class="action-btn" id="track-btn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M12 2v3m0 14v3M2 12h3m14 0h3"></path>
+        </svg>
+        <span id="track-btn-label">Focus & Track</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Subtle Controls Hint -->
+  <div class="controls-hint">Drag to orbit · Scroll to zoom · Right-drag to pan · Click any body to inspect · Space to play/pause</div>
+
+  <!-- Bottom HUD Controls -->
+  <footer class="bottom-hud">
+    <button class="hud-btn primary" id="play-pause-btn" title="Play or Pause simulation (Space)">
+      <svg id="play-icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" style="display:none;">
+        <polygon points="6,4 20,12 6,20"></polygon>
+      </svg>
+      <svg id="pause-icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+        <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+        <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+      </svg>
+      <span id="play-pause-label">Pause</span>
+    </button>
+
+    <div class="hud-divider"></div>
+
+    <div class="speed-control">
+      <label for="speed-slider">Speed</label>
+      <input type="range" id="speed-slider" min="0.1" max="5.0" step="0.1" value="1.0" />
+      <span class="speed-value" id="speed-value">1.0x</span>
+    </div>
+
+    <div class="hud-divider"></div>
+
+    <button class="hud-btn active-toggle" id="toggle-orbits-btn" title="Toggle orbital paths">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-25 12 12)"></ellipse>
+      </svg>
+      <span>Orbits</span>
+    </button>
+
+    <button class="hud-btn" id="reset-camera-btn" title="Reset camera to overview">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+        <path d="M3 3v5h5"></path>
+      </svg>
+      <span>Reset View</span>
+    </button>
+  </footer>
+
+  <!-- Main Three.js Application -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // 1. ASTRONOMICAL DATA & CONFIGURATION
+    // =========================================================================
+    const SOLAR_BODIES = [
+      {
+        id: 'sun',
+        name: 'Sun',
+        type: 'G-Type Main-Sequence Star',
+        color: '#ffaa33',
+        radius: 10.5,
+        distance: 0,
+        orbitSpeed: 0,
+        rotationSpeed: 0.0025,
+        tilt: 7.25,
+        diameter: '1,392,700 km',
+        period: '230M Earth years (Galactic)',
+        distanceText: '0 km (Center)',
+        description:
+          'The radiant heart of our Solar System, containing 99.86% of its total mass. Nuclear fusion in its core converts hydrogen into helium, illuminating and warming every world in orbit.'
+      },
+      {
+        id: 'mercury',
+        name: 'Mercury',
+        type: 'Terrestrial Planet',
+        color: '#a89f91',
+        radius: 1.45,
+        distance: 20,
+        orbitSpeed: 1.60,
+        rotationSpeed: 0.003,
+        tilt: 0.03,
+        diameter: '4,879 km',
+        period: '88 Earth days',
+        distanceText: '57.9M km (0.39 AU)',
+        description:
+          'The smallest and innermost planet, scarred by ancient impact craters. Lacking a substantial atmosphere, it swings between scorching daytime highs and frigid nighttime lows.'
+      },
+      {
+        id: 'venus',
+        name: 'Venus',
+        type: 'Terrestrial Planet',
+        color: '#e6c280',
+        radius: 2.35,
+        distance: 29,
+        orbitSpeed: 1.18,
+        rotationSpeed: -0.0018, // Retrograde rotation
+        tilt: 177.4,
+        diameter: '12,104 km',
+        period: '225 Earth days',
+        distanceText: '108.2M km (0.72 AU)',
+        description:
+          'Shrouded in thick, swirling sulfuric acid clouds, Venus experiences a runaway greenhouse effect that makes it the hottest planet in our Solar System.'
+      },
+      {
+        id: 'earth',
+        name: 'Earth',
+        type: 'Terrestrial Planet',
+        color: '#3b82f6',
+        radius: 2.55,
+        distance: 40,
+        orbitSpeed: 1.0,
+        rotationSpeed: 0.014,
+        tilt: 23.44,
+        diameter: '12,742 km',
+        period: '365.25 Earth days',
+        distanceText: '149.6M km (1.00 AU)',
+        description:
+          'Our vibrant blue marble—the only known world harboring liquid surface oceans and life. Protected by a magnetic field and accompanied by its stabilizing Moon.'
+      },
+      {
+        id: 'mars',
+        name: 'Mars',
+        type: 'Terrestrial Planet',
+        color: '#d96b43',
+        radius: 1.9,
+        distance: 52,
+        orbitSpeed: 0.80,
+        rotationSpeed: 0.013,
+        tilt: 25.19,
+        diameter: '6,779 km',
+        period: '687 Earth days',
+        distanceText: '227.9M km (1.52 AU)',
+        description:
+          'The Red Planet owes its rusty hue to iron oxide dust. Home to Olympus Mons—the tallest volcano in the Solar System—and vast polar ice caps.'
+      },
+      {
+        id: 'jupiter',
+        name: 'Jupiter',
+        type: 'Gas Giant',
+        color: '#d4a373',
+        radius: 6.2,
+        distance: 74,
+        orbitSpeed: 0.43,
+        rotationSpeed: 0.028,
+        tilt: 3.13,
+        diameter: '139,820 km',
+        period: '11.86 Earth years',
+        distanceText: '778.5M km (5.20 AU)',
+        description:
+          'The undisputed king of the planets, more massive than all other planets combined. Its turbulent atmosphere features colorful cloud bands and the centuries-old Great Red Spot.'
+      },
+      {
+        id: 'saturn',
+        name: 'Saturn',
+        type: 'Gas Giant',
+        color: '#e5c88c',
+        radius: 5.2,
+        distance: 102,
+        orbitSpeed: 0.32,
+        rotationSpeed: 0.024,
+        tilt: 26.73,
+        hasRings: true,
+        diameter: '116,460 km',
+        period: '29.45 Earth years',
+        distanceText: '1.43B km (9.58 AU)',
+        description:
+          'Adorned with the most extensive and dazzling ring system in the Solar System—billions of ice and rock particles separated by gaps like the famous Cassini Division.'
+      },
+      {
+        id: 'uranus',
+        name: 'Uranus',
+        type: 'Ice Giant',
+        color: '#7dd3fc',
+        radius: 3.5,
+        distance: 128,
+        orbitSpeed: 0.22,
+        rotationSpeed: -0.017,
+        tilt: 97.77,
+        hasFaintRing: true,
+        diameter: '50,724 km',
+        period: '84 Earth years',
+        distanceText: '2.87B km (19.2 AU)',
+        description:
+          'A pale cyan ice giant tilted nearly sideways on its axis, causing it to roll around the Sun with extreme 42-year-long polar summers and winters.'
+      },
+      {
+        id: 'neptune',
+        name: 'Neptune',
+        type: 'Ice Giant',
+        color: '#3b82f6',
+        radius: 3.35,
+        distance: 152,
+        orbitSpeed: 0.16,
+        rotationSpeed: 0.018,
+        tilt: 28.32,
+        diameter: '49,244 km',
+        period: '164.8 Earth years',
+        distanceText: '4.50B km (30.1 AU)',
+        description:
+          'The farthest major planet from the Sun—a deep azure ice giant swept by supersonic winds reaching over 2,000 km/h and streaked with bright methane-ice clouds.'
+      }
+    ];
+
+    // =========================================================================
+    // 2. PROCEDURAL CANVAS TEXTURE GENERATORS (ZERO EXTERNAL IMAGE DEPENDENCIES)
+    // =========================================================================
+    function createCanvas(w, h) {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      return { canvas, ctx: canvas.getContext('2d') };
+    }
+
+    // Simple deterministic pseudo-random helper for consistent textures
+    function mulberry32(seed) {
+      return function () {
+        let t = (seed += 0x6d2b79f5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function generateSunTexture() {
+      const { canvas, ctx } = createCanvas(1024, 512);
+      const rand = mulberry32(101);
+
+      const grad = ctx.createLinearGradient(0, 0, 0, 512);
+      grad.addColorStop(0, '#ff8c00');
+      grad.addColorStop(0.5, '#ffcf33');
+      grad.addColorStop(1, '#ff7700');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 1024, 512);
+
+      // Fiery granulation & solar plasma cells
+      for (let i = 0; i < 1600; i++) {
+        const x = rand() * 1024;
+        const y = rand() * 512;
+        const r = 4 + rand() * 26;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        const hot = rand() > 0.4;
+        g.addColorStop(0, hot ? 'rgba(255, 250, 200, 0.55)' : 'rgba(210, 55, 0, 0.45)');
+        g.addColorStop(1, 'rgba(255, 140, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function generateGlowSpriteTexture(innerColor, midColor, outerColor) {
+      const { canvas, ctx } = createCanvas(256, 256);
+      const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 128);
+      g.addColorStop(0, innerColor);
+      g.addColorStop(0.32, midColor);
+      g.addColorStop(0.68, outerColor);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 256, 256);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function generateMercuryTexture() {
+      const { canvas, ctx } = createCanvas(512, 256);
+      const rand = mulberry32(202);
+      ctx.fillStyle = '#8b8378';
+      ctx.fillRect(0, 0, 512, 256);
+
+      // Subtle mottled regolith
+      for (let i = 0; i < 600; i++) {
+        const x = rand() * 512;
+        const y = rand() * 256;
+        const r = 3 + rand() * 18;
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(170,162,150,0.18)' : 'rgba(75,70,65,0.22)';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Impact craters
+      for (let i = 0; i < 95; i++) {
+        const x = rand() * 512;
+        const y = 16 + rand() * 224;
+        const r = 2 + rand() * 12;
+        ctx.fillStyle = 'rgba(55, 50, 46, 0.45)';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(205, 198, 188, 0.35)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(x - r * 0.12, y - r * 0.12, r * 0.92, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function generateVenusTexture() {
+      const { canvas, ctx } = createCanvas(512, 256);
+      const rand = mulberry32(303);
+      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, '#c9a66b');
+      grad.addColorStop(0.25, '#e8cf95');
+      grad.addColorStop(0.5, '#f2dfb1');
+      grad.addColorStop(0.75, '#dcb876');
+      grad.addColorStop(1, '#c2995a');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 256);
+
+      // Swirling sulfuric cloud bands
+      for (let y = 0; y < 256; y += 3) {
+        ctx.strokeStyle = `rgba(${225 + Math.floor(rand() * 30)}, ${185 + Math.floor(rand() * 40)}, ${110 + Math.floor(rand() * 35)}, ${0.15 + rand() * 0.25})`;
+        ctx.lineWidth = 2 + rand() * 6;
+        ctx.beginPath();
+        for (let x = 0; x <= 512; x += 16) {
+          const wave = Math.sin((x / 512) * Math.PI * 4 + y * 0.06) * 6;
+          if (x === 0) ctx.moveTo(x, y + wave);
+          else ctx.lineTo(x, y + wave);
+        }
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function generateEarthTexture() {
+      const { canvas, ctx } = createCanvas(1024, 512);
+      const rand = mulberry32(404);
+
+      // Deep ocean base
+      const ocean = ctx.createLinearGradient(0, 0, 0, 512);
+      ocean.addColorStop(0, '#0f2d5c');
+      ocean.addColorStop(0.5, '#155196');
+      ocean.addColorStop(1, '#0f2d5c');
+      ctx.fillStyle = ocean;
+      ctx.fillRect(0, 0, 1024, 512);
+
+      // Stylized organic continents
+      const continents = [
+        { cx: 240, cy: 190, rx: 95, ry: 70 },
+        { cx: 310, cy: 320, rx: 55, ry: 85 },
+        { cx: 540, cy: 175, rx: 115, ry: 65 },
+        { cx: 575, cy: 295, rx: 75, ry: 90 },
+        { cx: 760, cy: 200, rx: 125, ry: 72 },
+        { cx: 830, cy: 350, rx: 62, ry: 45 }
+      ];
+
+      continents.forEach((c) => {
+        for (let i = 0; i < 42; i++) {
+          const angle = rand() * Math.PI * 2;
+          const dist = rand() * 0.78;
+          const x = c.cx + Math.cos(angle) * c.rx * dist;
+          const y = c.cy + Math.sin(angle) * c.ry * dist;
+          const r = 14 + rand() * 34;
+          const isDesert = rand() > 0.68;
+          ctx.fillStyle = isDesert ? '#bfa573' : rand() > 0.4 ? '#2d7a47' : '#3d8f56';
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+
+      // Polar ice caps
+      ctx.fillStyle = '#edf5ff';
+      ctx.fillRect(0, 0, 1024, 26);
+      ctx.fillRect(0, 486, 1024, 26);
+      for (let i = 0; i < 80; i++) {
+        const x = rand() * 1024;
+        ctx.fillStyle = 'rgba(240, 248, 255, 0.85)';
+        ctx.beginPath();
+        ctx.arc(x, 26 + rand() * 10, 6 + rand() * 12, 0, Math.PI * 2);
+        ctx.arc(x, 486 - rand() * 10, 6 + rand() * 12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Soft atmospheric cloud wisps
+      for (let i = 0; i < 140; i++) {
+        const x = rand() * 1024;
+        const y = 35 + rand() * 442;
+        const w = 25 + rand() * 85;
+        const h = 6 + rand() * 16;
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.14 + rand() * 0.28})`;
+        ctx.beginPath();
+        ctx.ellipse(x, y, w, h, (rand() - 0.5) * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function generateMoonTexture() {
+      const { canvas, ctx } = createCanvas(256, 128);
+      const rand = mulberry32(455);
+      ctx.fillStyle = '#b4b7bc';
+      ctx.fillRect(0, 0, 256, 128);
+      for (let i = 0; i < 60; i++) {
+        const x = rand() * 256;
+        const y = rand() * 128;
+        const r = 2 + rand() * 9;
+        ctx.fillStyle = 'rgba(85, 88, 94, 0.42)';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function generateMarsTexture() {
+      const { canvas, ctx } = createCanvas(512, 256);
+      const rand = mulberry32(505);
+      ctx.fillStyle = '#c45531';
+      ctx.fillRect(0, 0, 512, 256);
+
+      // Rusty dust & dark basaltic regions
+      for (let i = 0; i < 320; i++) {
+        const x = rand() * 512;
+        const y = 18 + rand() * 220;
+        const r = 6 + rand() * 26;
+        ctx.fillStyle = rand() > 0.55 ? 'rgba(120, 42, 24, 0.34)' : 'rgba(225, 118, 72, 0.25)';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // White polar ice caps
+      ctx.fillStyle = '#f1f5f9';
+      ctx.fillRect(0, 0, 512, 13);
+      ctx.fillRect(0, 243, 512, 13);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function generateJupiterTexture() {
+      const { canvas, ctx } = createCanvas(1024, 512);
+      const rand = mulberry32(606);
+
+      const bands = [
+        { y: 0, h: 48, c: '#8c745c' },
+        { y: 48, h: 40, c: '#d8c3a5' },
+        { y: 88, h: 42, c: '#b86b43' },
+        { y: 130, h: 48, c: '#ebd8bc' },
+        { y: 178, h: 52, c: '#c97c4b' },
+        { y: 230, h: 46, c: '#f0e0c8' },
+        { y: 276, h: 56, c: '#a85934' },
+        { y: 332, h: 46, c: '#e3cba9' },
+        { y: 378, h: 44, c: '#b57249' },
+        { y: 422, h: 42, c: '#d6be9c' },
+        { y: 464, h: 48, c: '#7d6955' }
+      ];
+
+      bands.forEach((b) => {
+        ctx.fillStyle = b.c;
+        ctx.fillRect(0, b.y, 1024, b.h);
+      });
+
+      // Turbulent horizontal streaks
+      for (let i = 0; i < 400; i++) {
+        const y = rand() * 512;
+        ctx.strokeStyle = `rgba(255, 240, 220, ${0.06 + rand() * 0.14})`;
+        ctx.lineWidth = 1 + rand() * 3.5;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        for (let x = 0; x <= 1024; x += 64) {
+          ctx.lineTo(x, y + Math.sin(x * 0.02 + y) * 3.5);
+        }
+        ctx.stroke();
+      }
+
+      // Great Red Spot
+      const grsX = 640;
+      const grsY = 305;
+      const grsGrad = ctx.createRadialGradient(grsX, grsY, 6, grsX, grsY, 54);
+      grsGrad.addColorStop(0, '#c84122');
+      grsGrad.addColorStop(0.65, '#d95d39');
+      grsGrad.addColorStop(1, 'rgba(217, 93, 57, 0)');
+      ctx.save();
+      ctx.translate(grsX, grsY);
+      ctx.scale(1.45, 0.82);
+      ctx.fillStyle = grsGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 52, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function generateSaturnTexture() {
+      const { canvas, ctx } = createCanvas(512, 256);
+      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0.0, '#9e8c68');
+      grad.addColorStop(0.18, '#d9c18c');
+      grad.addColorStop(0.35, '#eedaa8');
+      grad.addColorStop(0.50, '#d4b87c');
+      grad.addColorStop(0.68, '#ebd7a5');
+      grad.addColorStop(0.84, '#c7ab72');
+      grad.addColorStop(1.0, '#8f7e5c');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 256);
+
+      for (let y = 0; y < 256; y += 4) {
+        ctx.fillStyle = y % 8 === 0 ? 'rgba(255,248,225,0.1)' : 'rgba(130,105,65,0.08)';
+        ctx.fillRect(0, y, 512, 2);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function generateSaturnRingTexture() {
+      const { canvas, ctx } = createCanvas(512, 32);
+      const rand = mulberry32(707);
+      ctx.clearRect(0, 0, 512, 32);
+
+      // Horizontal gradient represents radial distance from inner to outer edge
+      for (let x = 0; x < 512; x++) {
+        const t = x / 512;
+        let alpha = 0;
+        let r = 225, g = 205, b = 165;
+
+        if (t < 0.14) {
+          // Inner faint C ring
+          alpha = 0.12 + t * 1.2;
+          r = 180; g = 165; b = 140;
+        } else if (t < 0.56) {
+          // Bright dense B ring
+          alpha = 0.72 + Math.sin(t * 95) * 0.14 + (rand() - 0.5) * 0.08;
+          r = 238; g = 220; b = 182;
+        } else if (t < 0.64) {
+          // Cassini Division gap
+          alpha = 0.04;
+        } else if (t < 0.94) {
+          // Outer A ring
+          alpha = 0.52 + Math.sin(t * 110) * 0.12;
+          r = 212; g = 196; b = 166;
+        } else {
+          // Soft outer fade
+          alpha = Math.max(0, (1 - t) * 7);
+        }
+
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${Math.min(1, Math.max(0, alpha))})`;
+        ctx.fillRect(x, 0, 1, 32);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function generateUranusTexture() {
+      const { canvas, ctx } = createCanvas(512, 256);
+      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, '#72c8d8');
+      grad.addColorStop(0.3, '#9be4f0');
+      grad.addColorStop(0.5, '#b4eff8');
+      grad.addColorStop(0.7, '#8ad9e8');
+      grad.addColorStop(1, '#68becf');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 256);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function generateNeptuneTexture() {
+      const { canvas, ctx } = createCanvas(512, 256);
+      const rand = mulberry32(909);
+      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, '#1d3c9e');
+      grad.addColorStop(0.35, '#2b5ce0');
+      grad.addColorStop(0.5, '#3b73f5');
+      grad.addColorStop(0.7, '#244ec9');
+      grad.addColorStop(1, '#173082');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 256);
+
+      // High-altitude white methane storm streaks
+      for (let i = 0; i < 36; i++) {
+        const x = rand() * 512;
+        const y = 30 + rand() * 196;
+        const w = 24 + rand() * 75;
+        ctx.fillStyle = `rgba(210, 232, 255, ${0.14 + rand() * 0.25})`;
+        ctx.fillRect(x, y, w, 2 + rand() * 3);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // =========================================================================
+    // 3. SCENE, CAMERA, RENDERER & CONTROLS SETUP
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(
+      48,
+      window.innerWidth / window.innerHeight,
+      0.2,
+      2500
+    );
+    const DEFAULT_CAM_POS = new THREE.Vector3(0, 108, 205);
+    const DEFAULT_TARGET = new THREE.Vector3(0, 0, 0);
+    camera.position.copy(DEFAULT_CAM_POS);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 8;
+    controls.maxDistance = 520;
+    controls.target.copy(DEFAULT_TARGET);
+
+    // =========================================================================
+    // 4. LIGHTING & 3D STARFIELD
+    // =========================================================================
+    // Subtle ambient fill so night sides remain faintly visible
+    const ambientLight = new THREE.AmbientLight(0x3a4a6b, 0.55);
+    scene.add(ambientLight);
+
+    // Strong PointLight at the Sun's center (decay = 0 for crisp visibility across outer planets)
+    const sunLight = new THREE.PointLight(0xfff5e4, 3.2, 0, 0);
+    sunLight.position.set(0, 0, 0);
+    scene.add(sunLight);
+
+    // Dense 3,500+ Starfield Background
+    function createStarfield() {
+      const starCount = 3800;
+      const positions = new Float32Array(starCount * 3);
+      const colors = new Float32Array(starCount * 3);
+
+      const palette = [
+        new THREE.Color('#ffffff'),
+        new THREE.Color('#dbeafe'),
+        new THREE.Color('#fef3c7'),
+        new THREE.Color('#bfdbfe'),
+        new THREE.Color('#fde68a')
+      ];
+
+      for (let i = 0; i < starCount; i++) {
+        const radius = 380 + Math.random() * 680;
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+
+        positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+        positions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta);
+        positions[i * 3 + 2] = radius * Math.cos(phi);
+
+        const c = palette[Math.floor(Math.random() * palette.length)];
+        const brightness = 0.6 + Math.random() * 0.4;
+        colors[i * 3] = c.r * brightness;
+        colors[i * 3 + 1] = c.g * brightness;
+        colors[i * 3 + 2] = c.b * brightness;
+      }
+
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+      const material = new THREE.PointsMaterial({
+        size: 1.7,
+        sizeAttenuation: true,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false
+      });
+
+      const stars = new THREE.Points(geometry, material);
+      scene.add(stars);
+      return stars;
+    }
+    const starfield = createStarfield();
+
+    // =========================================================================
+    // 5. BUILD SUN, PLANETS, RINGS, MOON & ORBIT PATHS
+    // =========================================================================
+    const clickableMeshes = [];
+    const bodyRegistry = new Map(); // id -> { data, mesh, pivot, orbitLine, angle, ... }
+    const orbitLines = [];
+
+    const textureMap = {
+      sun: generateSunTexture,
+      mercury: generateMercuryTexture,
+      venus: generateVenusTexture,
+      earth: generateEarthTexture,
+      mars: generateMarsTexture,
+      jupiter: generateJupiterTexture,
+      saturn: generateSaturnTexture,
+      uranus: generateUranusTexture,
+      neptune: generateNeptuneTexture
+    };
+
+    let moonPivot = null;
+    let sunGlowSpriteOuter = null;
+
+    // Helper to create radial-UV RingGeometry so 1D radial textures map cleanly around the ring
+    function createRadialRingGeometry(innerRadius, outerRadius, segments = 96) {
+      const geom = new THREE.RingGeometry(innerRadius, outerRadius, segments);
+      const pos = geom.attributes.position;
+      const uv = geom.attributes.uv;
+      const v3 = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v3.fromBufferAttribute(pos, i);
+        const r = v3.length();
+        const u = (r - innerRadius) / (outerRadius - innerRadius);
+        uv.setXY(i, u, 0.5);
+      }
+      return geom;
+    }
+
+    SOLAR_BODIES.forEach((data, idx) => {
+      const tex = textureMap[data.id]();
+      const sphereGeo = new THREE.SphereGeometry(data.radius, 48, 48);
+
+      let material;
+      if (data.id === 'sun') {
+        material = new THREE.MeshBasicMaterial({ map: tex });
+      } else {
+        material = new THREE.MeshStandardMaterial({
+          map: tex,
+          roughness: data.id === 'earth' ? 0.65 : 0.85,
+          metalness: 0.05
+        });
+      }
+
+      const mesh = new THREE.Mesh(sphereGeo, material);
+      mesh.userData = { id: data.id, name: data.name };
+      mesh.rotation.z = THREE.MathUtils.degToRad(data.tilt || 0);
+      clickableMeshes.push(mesh);
+
+      // Orbit pivot group
+      const pivot = new THREE.Object3D();
+      scene.add(pivot);
+
+      // Spread initial orbital angles nicely around the Sun
+      const initialAngle = data.distance === 0 ? 0 : idx * 1.15 + 0.4;
+      mesh.position.set(
+        Math.cos(initialAngle) * data.distance,
+        0,
+        Math.sin(initialAngle) * data.distance
+      );
+      pivot.add(mesh);
+
+      // Sun Corona Glow Sprites
+      if (data.id === 'sun') {
+        const innerGlowMat = new THREE.SpriteMaterial({
+          map: generateGlowSpriteTexture(
+            'rgba(255, 250, 210, 0.95)',
+            'rgba(255, 165, 45, 0.48)',
+            'rgba(255, 85, 0, 0.12)'
+          ),
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          depthWrite: false
+        });
+        const innerSprite = new THREE.Sprite(innerGlowMat);
+        innerSprite.scale.set(data.radius * 3.1, data.radius * 3.1, 1);
+        mesh.add(innerSprite);
+
+        const outerGlowMat = new THREE.SpriteMaterial({
+          map: generateGlowSpriteTexture(
+            'rgba(255, 200, 100, 0.42)',
+            'rgba(255, 115, 25, 0.16)',
+            'rgba(255, 60, 0, 0.03)'
+          ),
+          blending: THREE.AdditiveBlending,
+          transparent: true,
+          depthWrite: false
+        });
+        sunGlowSpriteOuter = new THREE.Sprite(outerGlowMat);
+        sunGlowSpriteOuter.scale.set(data.radius * 5.2, data.radius * 5.2, 1);
+        mesh.add(sunGlowSpriteOuter);
+      }
+
+      // Earth: Subtle atmosphere glow + orbiting Moon
+      if (data.id === 'earth') {
+        const atmoGeo = new THREE.SphereGeometry(data.radius * 1.045, 32, 32);
+        const atmoMat = new THREE.MeshBasicMaterial({
+          color: 0x60a5fa,
+          transparent: true,
+          opacity: 0.16,
+          blending: THREE.AdditiveBlending,
+          side: THREE.BackSide
+        });
+        mesh.add(new THREE.Mesh(atmoGeo, atmoMat));
+
+        moonPivot = new THREE.Object3D();
+        mesh.add(moonPivot);
+        const moonMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.62, 24, 24),
+          new THREE.MeshStandardMaterial({ map: generateMoonTexture(), roughness: 0.9 })
+        );
+        moonMesh.position.set(4.5, 0.3, 0);
+        moonPivot.add(moonMesh);
+      }
+
+      // Saturn's Rings
+      if (data.hasRings) {
+        const ringGeo = createRadialRingGeometry(data.radius * 1.32, data.radius * 2.38, 128);
+        const ringMat = new THREE.MeshStandardMaterial({
+          map: generateSaturnRingTexture(),
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.92,
+          roughness: 0.75,
+          depthWrite: false
+        });
+        const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+        ringMesh.rotation.x = Math.PI / 2;
+        mesh.add(ringMesh);
+      }
+
+      // Uranus Faint Thin Ring
+      if (data.hasFaintRing) {
+        const uRingGeo = new THREE.RingGeometry(data.radius * 1.48, data.radius * 1.66, 64);
+        const uRingMat = new THREE.MeshBasicMaterial({
+          color: 0xbae6fd,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.22,
+          depthWrite: false
+        });
+        const uRing = new THREE.Mesh(uRingGeo, uRingMat);
+        uRing.rotation.x = Math.PI / 2;
+        mesh.add(uRing);
+      }
+
+      // Crisp Glowing Orbit Path (LineLoop)
+      let orbitLine = null;
+      if (data.distance > 0) {
+        const segments = 160;
+        const pts = [];
+        for (let i = 0; i < segments; i++) {
+          const theta = (i / segments) * Math.PI * 2;
+          pts.push(new THREE.Vector3(Math.cos(theta) * data.distance, 0, Math.sin(theta) * data.distance));
+        }
+        const orbitGeo = new THREE.BufferGeometry().setFromPoints(pts);
+        const orbitMat = new THREE.LineBasicMaterial({
+          color: 0x64748b,
+          transparent: true,
+          opacity: 0.32
+        });
+        orbitLine = new THREE.LineLoop(orbitGeo, orbitMat);
+        scene.add(orbitLine);
+        orbitLines.push(orbitLine);
+      }
+
+      bodyRegistry.set(data.id, {
+        data,
+        mesh,
+        pivot,
+        orbitLine,
+        angle: initialAngle
+      });
+    });
+
+    // =========================================================================
+    // 6. UI ELEMENTS & STATE MANAGEMENT
+    // =========================================================================
+    let isPlaying = true;
+    let simSpeed = 1.0;
+    let showOrbits = true;
+    let selectedId = null;
+    let trackingId = null;
+
+    // Smooth camera transition state
+    let camTransition = null; // { targetPos, targetLookAt, progress }
+
+    const planetNav = document.getElementById('planet-nav');
+    const tooltip = document.getElementById('hover-tooltip');
+    const infoCard = document.getElementById('info-card');
+    const infoOrb = document.getElementById('info-orb');
+    const infoName = document.getElementById('info-name');
+    const infoType = document.getElementById('info-type');
+    const infoDiameter = document.getElementById('info-diameter');
+    const infoPeriod = document.getElementById('info-period');
+    const infoDistance = document.getElementById('info-distance');
+    const infoDesc = document.getElementById('info-desc');
+    const closeInfoBtn = document.getElementById('close-info-btn');
+    const trackBtn = document.getElementById('track-btn');
+    const trackBtnLabel = document.getElementById('track-btn-label');
+
+    const playPauseBtn = document.getElementById('play-pause-btn');
+    const playIcon = document.getElementById('play-icon');
+    const pauseIcon = document.getElementById('pause-icon');
+    const playPauseLabel = document.getElementById('play-pause-label');
+    const speedSlider = document.getElementById('speed-slider');
+    const speedValue = document.getElementById('speed-value');
+    const toggleOrbitsBtn = document.getElementById('toggle-orbits-btn');
+    const resetCameraBtn = document.getElementById('reset-camera-btn');
+
+    // Build Quick-Select Planet Pills
+    SOLAR_BODIES.forEach((body) => {
+      const btn = document.createElement('button');
+      btn.className = 'planet-pill';
+      btn.dataset.id = body.id;
+      btn.innerHTML = `<span class="pill-swatch" style="background:${body.color}; box-shadow:0 0 6px ${body.color};"></span>${body.name}`;
+      btn.addEventListener('click', () => selectBody(body.id, true));
+      planetNav.appendChild(btn);
+    });
+
+    function updateNavPills() {
+      document.querySelectorAll('.planet-pill').forEach((pill) => {
+        pill.classList.toggle('active', pill.dataset.id === selectedId);
+      });
+    }
+
+    function updateTrackButtonUI() {
+      const isTracking = trackingId !== null && trackingId === selectedId;
+      trackBtn.classList.toggle('tracking', isTracking);
+      trackBtnLabel.textContent = isTracking ? 'Tracking Active' : 'Focus & Track';
+    }
+
+    function selectBody(id, autoFocus = true) {
+      const entry = bodyRegistry.get(id);
+      if (!entry) return;
+      selectedId = id;
+
+      const d = entry.data;
+      infoOrb.style.backgroundColor = d.color;
+      infoOrb.style.color = d.color;
+      infoName.textContent = d.name;
+      infoType.textContent = d.type;
+      infoDiameter.textContent = d.diameter;
+      infoPeriod.textContent = d.period;
+      infoDistance.textContent = d.distanceText;
+      infoDesc.textContent = d.description;
+
+      infoCard.classList.add('open');
+      updateNavPills();
+
+      if (autoFocus) {
+        focusAndTrackBody(id);
+      } else {
+        updateTrackButtonUI();
+      }
+    }
+
+    function focusAndTrackBody(id) {
+      const entry = bodyRegistry.get(id);
+      if (!entry) return;
+      trackingId = id;
+
+      const worldPos = new THREE.Vector3();
+      entry.mesh.getWorldPosition(worldPos);
+
+      const offsetDist = Math.max(entry.data.radius * 4.2, 11);
+      const offset = new THREE.Vector3(offsetDist * 0.85, offsetDist * 0.55, offsetDist * 1.05);
+
+      camTransition = {
+        startPos: camera.position.clone(),
+        endPos: worldPos.clone().add(offset),
+        startTarget: controls.target.clone(),
+        endTarget: worldPos.clone(),
+        progress: 0
+      };
+      updateTrackButtonUI();
+    }
+
+    function closeInfoCard() {
+      infoCard.classList.remove('open');
+      selectedId = null;
+      updateNavPills();
+    }
+
+    function togglePlayPause() {
+      isPlaying = !isPlaying;
+      playIcon.style.display = isPlaying ? 'none' : 'block';
+      pauseIcon.style.display = isPlaying ? 'block' : 'none';
+      playPauseLabel.textContent = isPlaying ? 'Pause' : 'Play';
+    }
+
+    function resetCamera() {
+      trackingId = null;
+      updateTrackButtonUI();
+      camTransition = {
+        startPos: camera.position.clone(),
+        endPos: DEFAULT_CAM_POS.clone(),
+        startTarget: controls.target.clone(),
+        endTarget: DEFAULT_TARGET.clone(),
+        progress: 0
+      };
+    }
+
+    // UI Event Listeners
+    playPauseBtn.addEventListener('click', togglePlayPause);
+
+    speedSlider.addEventListener('input', (e) => {
+      simSpeed = parseFloat(e.target.value);
+      speedValue.textContent = `${simSpeed.toFixed(1)}x`;
+    });
+
+    toggleOrbitsBtn.addEventListener('click', () => {
+      showOrbits = !showOrbits;
+      orbitLines.forEach((line) => (line.visible = showOrbits));
+      toggleOrbitsBtn.classList.toggle('active-toggle', showOrbits);
+    });
+
+    resetCameraBtn.addEventListener('click', resetCamera);
+    closeInfoBtn.addEventListener('click', closeInfoCard);
+
+    trackBtn.addEventListener('click', () => {
+      if (!selectedId) return;
+      if (trackingId === selectedId) {
+        trackingId = null;
+        updateTrackButtonUI();
+      } else {
+        focusAndTrackBody(selectedId);
+      }
+    });
+
+    // Spacebar toggles Play/Pause
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'BUTTON') {
+        e.preventDefault();
+        togglePlayPause();
+      } else if (e.code === 'Escape') {
+        closeInfoCard();
+      }
+    });
+
+    // Stop active camera transition if user manually interacts with OrbitControls
+    controls.addEventListener('start', () => {
+      camTransition = null;
+    });
+
+    // =========================================================================
+    // 7. RAYCASTING (HOVER TOOLTIP & CLICK-TO-INSPECT)
+    // =========================================================================
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+
+      if (hits.length > 0) {
+        const hitObj = hits[0].object;
+        renderer.domElement.style.cursor = 'pointer';
+        tooltip.textContent = hitObj.userData.name;
+        tooltip.style.left = `${e.clientX}px`;
+        tooltip.style.top = `${e.clientY}px`;
+        tooltip.classList.add('visible');
+      } else {
+        renderer.domElement.style.cursor = 'grab';
+        tooltip.classList.remove('visible');
+      }
+    });
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const dx = e.clientX - pointerDownPos.x;
+      const dy = e.clientY - pointerDownPos.y;
+      // Only treat as a click if pointer didn't drag far
+      if (Math.hypot(dx, dy) > 6) return;
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes, false);
+
+      if (hits.length > 0) {
+        selectBody(hits[0].object.userData.id, true);
+      }
+    });
+
+    // =========================================================================
+    // 8. ANIMATION LOOP & RESPONSIVE RESIZE
+    // =========================================================================
+    const clock = new THREE.Clock();
+    const prevTrackedPos = new THREE.Vector3();
+    let hasPrevTracked = false;
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const delta = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
+
+      // Record tracked body's position BEFORE updating orbits so camera follows smoothly
+      if (trackingId && !camTransition) {
+        const tracked = bodyRegistry.get(trackingId);
+        if (tracked) {
+          tracked.mesh.getWorldPosition(prevTrackedPos);
+          hasPrevTracked = true;
+        }
+      } else {
+        hasPrevTracked = false;
+      }
+
+      // Update planetary orbits & self-rotation
+      if (isPlaying) {
+        bodyRegistry.forEach((entry) => {
+          const { data, mesh } = entry;
+          mesh.rotation.y += data.rotationSpeed * simSpeed;
+
+          if (data.distance > 0) {
+            entry.angle += data.orbitSpeed * 0.28 * delta * simSpeed;
+            mesh.position.x = Math.cos(entry.angle) * data.distance;
+            mesh.position.z = Math.sin(entry.angle) * data.distance;
+          }
+        });
+
+        if (moonPivot) {
+          moonPivot.rotation.y += 1.8 * delta * simSpeed;
+        }
+      }
+
+      // Subtle living pulse on the Sun's outer corona
+      if (sunGlowSpriteOuter) {
+        const pulse = 5.2 + Math.sin(elapsed * 2.2) * 0.22;
+        const sunRadius = bodyRegistry.get('sun').data.radius;
+        sunGlowSpriteOuter.scale.set(sunRadius * pulse, sunRadius * pulse, 1);
+      }
+
+      // Very subtle starfield drift
+      starfield.rotation.y += 0.00008;
+
+      // Smooth camera transition glide
+      if (camTransition) {
+        camTransition.progress = Math.min(1, camTransition.progress + delta * 1.45);
+        const ease = 1 - Math.pow(1 - camTransition.progress, 3); // Cubic ease-out
+
+        // If transitioning to a moving planet, keep endTarget updated
+        if (trackingId) {
+          const tracked = bodyRegistry.get(trackingId);
+          if (tracked) {
+            const livePos = new THREE.Vector3();
+            tracked.mesh.getWorldPosition(livePos);
+            const deltaMove = livePos.clone().sub(camTransition.endTarget);
+            camTransition.endTarget.copy(livePos);
+            camTransition.endPos.add(deltaMove);
+          }
+        }
+
+        camera.position.lerpVectors(camTransition.startPos, camTransition.endPos, ease);
+        controls.target.lerpVectors(camTransition.startTarget, camTransition.endTarget, ease);
+
+        if (camTransition.progress >= 1) {
+          camTransition = null;
+        }
+      } else if (trackingId && hasPrevTracked) {
+        // Keep camera locked in relative orbit around the moving tracked planet
+        const tracked = bodyRegistry.get(trackingId);
+        if (tracked) {
+          const currentPos = new THREE.Vector3();
+          tracked.mesh.getWorldPosition(currentPos);
+          const moveDelta = currentPos.sub(prevTrackedPos);
+          camera.position.add(moveDelta);
+          controls.target.add(moveDelta);
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // Handle window resize
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    });
+
+    // Start animation once window loads
+    window.onload = function () {
+      animate();
+    };
+  </script>
+</body>
+</html>
+
+
